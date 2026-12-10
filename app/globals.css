@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-950: #042f35;
+  --color-brand-900: #053b42;
+  --color-brand-700: #0c6873;
+  --color-brand-600: #10808a;
+  --color-brand-400: #3fd1c6;
+  --color-brand-200: #bbe8ec;
+  --color-brand-50: #e9fbfa;
+
+  --font-sans: var(--font-cairo), "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-brand-50 font-sans text-brand-950 antialiased;
+  }
+
+  ::selection {
+    @apply bg-brand-400/40;
+  }
+}
