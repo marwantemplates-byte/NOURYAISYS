@@ -8,6 +8,7 @@
 - [ ] `0001_init.sql` مطبّق في Supabase بدون أخطاء
 - [ ] Redirect URL `http://localhost:3000/auth/callback` مضاف في Supabase
 - [ ] `npm run dev` يخدم على `http://localhost:3000`
+- [ ] `npm test` يمرّ (اختبارات حساب العمولة)
 
 ## المرحلة 1: الأساس
 

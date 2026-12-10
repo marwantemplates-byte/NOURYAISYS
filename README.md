@@ -148,6 +148,7 @@ supabase/
 ```bash
 npm run dev      # تطوير
 npm run build    # بناء
+npm test         # اختبارات الوحدة (حساب العمولة)
 npm run lint     # ESLint
 ```
 
