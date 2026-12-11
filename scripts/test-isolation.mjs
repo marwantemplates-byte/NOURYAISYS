@@ -9,7 +9,7 @@
  *
  * Creates two demo merchants (idempotent):
  *   demo.a@mourys-demo.dz / demo.b@mourys-demo.dz
- * They are real rows in your project; delete them from Authentication Ã¢â€ â€™ Users
+ * They are real rows in your project; delete them from Authentication → Users
  * when you no longer need them.
  */
 
@@ -32,12 +32,12 @@ let passed = 0;
 
 function ok(message) {
   passed += 1;
-  console.log(`  Ã¢Å“â€ ${message}`);
+  console.log(`  ✔ ${message}`);
 }
 
 function ko(message) {
   failed += 1;
-  console.log(`  Ã¢Å“â€“ ${message}`);
+  console.log(`  ✖ ${message}`);
 }
 
 function check(condition, message) {
@@ -97,19 +97,19 @@ async function merchantSession(email, meta) {
   const reason = signup.data?.msg ?? signup.data?.message ?? login.data?.msg ?? login.data?.message;
   console.error(
     `\nCannot get a session for ${email}: ${reason ?? "unknown error"}\n` +
-      "Make sure Authentication Ã¢â€ â€™ Providers Ã¢â€ â€™ Email Ã¢â€ â€™ 'Confirm email' is OFF (dev only).",
+      "Make sure Authentication → Providers → Email → 'Confirm email' is OFF (dev only).",
   );
   process.exit(1);
 }
 
-console.log("Mourys Marketing Ã¢â‚¬â€ merchant isolation test\n");
+console.log("Mourys Marketing — merchant isolation test\n");
 
 // ---------------------------------------------------------------- accounts ---
 const merchantA = await merchantSession("demo.a@mourys-demo.dz", {
   full_name: "Demo Merchant A",
   phone: "0551000001",
   store_name: `Store A ${stamp}`,
-  wilaya: "Ã˜Â§Ã™â€žÃ˜Â¬Ã˜Â²Ã˜Â§Ã˜Â¦Ã˜Â±",
+  wilaya: "الجزائر",
   wilaya_code: 16,
 });
 
@@ -117,7 +117,7 @@ const merchantB = await merchantSession("demo.b@mourys-demo.dz", {
   full_name: "Demo Merchant B",
   phone: "0551000002",
   store_name: `Store B ${stamp}`,
-  wilaya: "Ã™Ë†Ã™â€¡Ã˜Â±Ã˜Â§Ã™â€ ",
+  wilaya: "وهران",
   wilaya_code: 31,
 });
 
@@ -255,19 +255,19 @@ const anonDelivered = await request("/rest/v1/orders", {
     merchant_id: merchantIdA,
     customer_name: "Bad Customer",
     customer_phone: "0550000000",
-    wilaya: "Ã˜Â§Ã™â€žÃ˜Â¬Ã˜Â²Ã˜Â§Ã˜Â¦Ã˜Â±",
-    commune: "Ã˜Â¨Ã˜Â§Ã˜Â¨ Ã˜Â§Ã™â€žÃ™Ë†Ã˜Â§Ã˜Â¯Ã™Å ",
+    wilaya: "الجزائر",
+    commune: "باب الوادي",
     quantity: 1,
     product_total: 1500,
     delivery_fee: 500,
     total: 2000,
     delivery_type: "Domicile",
-    delivery_status: "LivrÃƒÂ©e",
+    delivery_status: "Livrée",
   },
 });
 check(
   anonDelivered.status === 401 || anonDelivered.status === 403,
-  "anon cannot create an order already marked LivrÃƒÂ©e",
+  "anon cannot create an order already marked Livrée",
 );
 
 // ---------------------------------------------------------------- cleanup ----
@@ -288,7 +288,7 @@ if (failed > 0) {
   console.error("Isolation test FAILED.");
   process.exit(1);
 }
-console.log("Isolation test PASSED Ã¢â‚¬â€ merchants cannot see each other's data.");
+console.log("Isolation test PASSED — merchants cannot see each other's data.");
 console.log(`\nDemo logins (password: ${DEMO_PASSWORD})`);
 console.log("  demo.a@mourys-demo.dz");
 console.log("  demo.b@mourys-demo.dz");
