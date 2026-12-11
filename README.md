@@ -41,13 +41,14 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 ### ج. طبّق مخطط قاعدة البيانات
 
-افتح **SQL Editor** في Supabase والصق محتوى:
+افتح **SQL Editor** في Supabase والصق محتوى الملفين بالترتيب:
 
 ```
 supabase/migrations/0001_init.sql
+supabase/migrations/0002_harden_function_grants.sql
 ```
 
-ثم Run.
+ثم Run لكل واحد.
 
 بعدها تأكّد أن الاتصال خدام:
 
@@ -68,7 +69,21 @@ npm run check:db
 > إذا تفعّل **Confirm email** (الافتراضي)، التاجر لازم يأكّد الإيميل قبل الدخول.
 > إذا حبيت تجرّب بسرعة، عطّل `Confirm email` من **Authentication → Providers → Email**.
 
-### هـ. إنشاء حساب الأدمن
+### هـ. اختبار العزل بين تاجرين (آلي)
+
+مع `Confirm email` مطفي (للتطوير فقط):
+
+```bash
+npm run verify:isolation
+```
+
+السكريبت ينشئ حسابين تجريبيين (`demo.a@mourys.test` / `demo.b@mourys.test`)،
+ويتحقّق أن كل واحد ما يشوفش منتجات/طلبيات الآخر، وأنه ما يقدرش يفعّل حسابه ولا
+يقبل منتوجه ولا يستعمل RPC تاع الأدمن، وأن الزائر ما يقراش البيانات الخاصة.
+
+> رجّع `Confirm email` قبل الإنتاج.
+
+### و. إنشاء حساب الأدمن
 
 1. سجّل حساب عادي من `/register` (راح يتصنّف `merchant`).
 2. في SQL Editor:
@@ -88,7 +103,7 @@ where profile_id = (select id from auth.users where email = 'you@example.com');
 
 > الحسابات العمومية تتسجّل دائماً كـ `merchant`. الدور ما يتقراش من metadata (باش حتى واحد ما يرقّي نفسه).
 
-### و. شغّل التطبيق
+### ز. شغّل التطبيق
 
 ```bash
 npm install

@@ -71,13 +71,16 @@ try {
 
 console.log("\n2. API key");
 {
-  const { status, body } = await get("/rest/v1/");
+  // `/rest/v1/` itself now requires a secret key, so use a real table query.
+  const { status, body } = await get("/rest/v1/settings?select=key&limit=1");
   if (status === 401) {
     fail(
       "API key rejected (401). Make sure it belongs to this project and is a publishable/anon key.",
     );
+  } else if (status === 200) {
+    pass("key accepted");
   } else {
-    pass(`key accepted (HTTP ${status})`);
+    fail(`key check returned ${status}`);
   }
   if (status === 401 && body?.message) {
     console.log(`    ${body.message}`);
@@ -120,6 +123,27 @@ console.log("\n4. Default commission setting");
     fail("settings row default_commission_rate is missing (see seed step in 0001_init.sql)");
   } else {
     fail(`settings: unexpected response ${status}`);
+  }
+}
+
+console.log("\n5. Function security");
+{
+  const response = await fetch(`${url}/rest/v1/rpc/is_admin`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: "{}",
+  });
+
+  if (response.status === 401 || response.status === 403) {
+    pass("anon cannot execute is_admin()");
+  } else if (response.status === 404) {
+    fail("is_admin() is missing — run supabase/migrations/0001_init.sql");
+  } else if (response.status === 200) {
+    fail(
+      "anon can execute is_admin() — run supabase/migrations/0002_harden_function_grants.sql",
+    );
+  } else {
+    fail(`is_admin() returned ${response.status}`);
   }
 }
 

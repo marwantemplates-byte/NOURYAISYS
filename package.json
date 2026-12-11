@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test \"lib/**/*.test.ts\"",
-    "check:db": "node --env-file-if-exists=.env.local scripts/check-supabase.mjs"
+    "check:db": "node --env-file-if-exists=.env.local scripts/check-supabase.mjs",
+    "verify:isolation": "node --env-file-if-exists=.env.local scripts/test-isolation.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -1,5 +1,5 @@
 -- ============================================================================
--- Mourys Marketing — initial schema
+-- Mourys Marketing â€” initial schema
 -- PostgreSQL / Supabase
 --
 -- Run this in the Supabase SQL editor (or `supabase db push`).
@@ -83,12 +83,12 @@ create table if not exists public.orders (
   total integer not null check (total >= 0),
   delivery_type text not null check (delivery_type in ('Domicile', 'Bureau')),
   order_status text not null default 'Nouvelle' check (
-    order_status in ('Nouvelle', 'Confirmée', 'Annulée')
+    order_status in ('Nouvelle', 'ConfirmÃ©e', 'AnnulÃ©e')
   ),
-  delivery_status text not null default 'En préparation' check (
+  delivery_status text not null default 'En prÃ©paration' check (
     delivery_status in (
-      'En préparation', 'En station', 'Vers wilaya',
-      'En livraison', 'Livrée', 'Retours', 'Annulée'
+      'En prÃ©paration', 'En station', 'Vers wilaya',
+      'En livraison', 'LivrÃ©e', 'Retours', 'AnnulÃ©e'
     )
   ),
   delivery_company text,
@@ -99,7 +99,7 @@ create table if not exists public.orders (
   updated_at timestamptz not null default now()
 );
 
--- commissions: generated when an order becomes "Livrée" (unique per order).
+-- commissions: generated when an order becomes "LivrÃ©e" (unique per order).
 create table if not exists public.commissions (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null unique references public.orders (id) on delete cascade,
@@ -177,8 +177,8 @@ as $$
   limit 1;
 $$;
 
-revoke all on function public.is_admin() from public;
-revoke all on function public.current_merchant_id() from public;
+revoke all on function public.is_admin() from public, anon;
+revoke all on function public.current_merchant_id() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.current_merchant_id() to authenticated;
 
@@ -299,7 +299,7 @@ create policy orders_insert_public on public.orders
     and delivery_fee >= 0
     and total = product_total + delivery_fee
     and order_status = 'Nouvelle'
-    and delivery_status = 'En préparation'
+    and delivery_status = 'En prÃ©paration'
   );
 
 drop policy if exists orders_select_own on public.orders;
@@ -420,7 +420,7 @@ begin
 end;
 $$;
 
-revoke all on function public.set_merchant_status(uuid, text) from public;
+revoke all on function public.set_merchant_status(uuid, text) from public, anon;
 grant execute on function public.set_merchant_status(uuid, text) to authenticated;
 
 -- ----------------------------------------------------------------------------
@@ -485,7 +485,7 @@ begin
 end;
 $$;
 
-revoke all on function public.handle_new_user() from public;
+revoke all on function public.handle_new_user() from public, anon;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
