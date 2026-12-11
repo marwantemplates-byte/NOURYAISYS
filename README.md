@@ -29,9 +29,13 @@ cp .env.example .env.local
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
+
+> Supabase ولاّ يستعمل **Publishable key** (`sb_publishable_...`) — هي آمنة للـ browser بشرط RLS مفعّل.
+> إذا عندك المفتاح القديم (anon JWT)، حطّه في `NEXT_PUBLIC_SUPABASE_ANON_KEY` وكيخدم.
+> ⚠️ مفتاح `secret` / `service_role` ما يتقراش من الـ browser ولا يتكتب فـ `NEXT_PUBLIC_*`.
 
 > ما تشاركش `.env.local` وما تديرش commit ليه. هو في `.gitignore`.
 
@@ -44,6 +48,14 @@ supabase/migrations/0001_init.sql
 ```
 
 ثم Run.
+
+بعدها تأكّد أن الاتصال خدام:
+
+```bash
+npm run check:db
+```
+
+لازم يطبع `All checks passed.` (يتحقّق من المفتاح، وجود الجداول الثمانية، ونسبة العمولة الافتراضية).
 
 ### د. إعدادات المصادقة
 
