@@ -1,5 +1,5 @@
 -- ============================================================================
--- Mourys Marketing â€” initial schema
+-- Mourys Marketing — initial schema
 -- PostgreSQL / Supabase
 --
 -- Run this in the Supabase SQL editor (or `supabase db push`).
@@ -83,12 +83,12 @@ create table if not exists public.orders (
   total integer not null check (total >= 0),
   delivery_type text not null check (delivery_type in ('Domicile', 'Bureau')),
   order_status text not null default 'Nouvelle' check (
-    order_status in ('Nouvelle', 'ConfirmÃ©e', 'AnnulÃ©e')
+    order_status in ('Nouvelle', 'Confirmée', 'Annulée')
   ),
-  delivery_status text not null default 'En prÃ©paration' check (
+  delivery_status text not null default 'En préparation' check (
     delivery_status in (
-      'En prÃ©paration', 'En station', 'Vers wilaya',
-      'En livraison', 'LivrÃ©e', 'Retours', 'AnnulÃ©e'
+      'En préparation', 'En station', 'Vers wilaya',
+      'En livraison', 'Livrée', 'Retours', 'Annulée'
     )
   ),
   delivery_company text,
@@ -99,7 +99,7 @@ create table if not exists public.orders (
   updated_at timestamptz not null default now()
 );
 
--- commissions: generated when an order becomes "LivrÃ©e" (unique per order).
+-- commissions: generated when an order becomes "Livrée" (unique per order).
 create table if not exists public.commissions (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null unique references public.orders (id) on delete cascade,
@@ -299,7 +299,7 @@ create policy orders_insert_public on public.orders
     and delivery_fee >= 0
     and total = product_total + delivery_fee
     and order_status = 'Nouvelle'
-    and delivery_status = 'En prÃ©paration'
+    and delivery_status = 'En préparation'
   );
 
 drop policy if exists orders_select_own on public.orders;

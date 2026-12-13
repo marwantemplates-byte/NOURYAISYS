@@ -1,7 +1,7 @@
 -- ============================================================================
 -- RLS & privilege tests — Milestone 1
 --
--- Requires: 0001_init.sql applied, and a direct PostgreSQL connection
+-- Requires: 0001_init.sql, 0002 and 0003 applied, and a direct PostgreSQL connection
 -- (Supabase: Project Settings → Database → Connection string).
 --
 -- Run with:
@@ -52,6 +52,13 @@ where profile_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 update public.merchants set id = '22222222-2222-4222-8222-222222222222'
 where profile_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
+-- Both test merchants are active (pending/suspended merchants are tested below).
+update public.merchants set status = 'active'
+where id in (
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222'
+);
+
 -- Promote the admin and drop its merchant row.
 update public.profiles set role = 'admin'
 where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -62,7 +69,8 @@ where profile_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 insert into public.products (id, merchant_id, name, price, stock, status)
 values
   ('aaaa1111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111', 'Product A', 1500, 10, 'approved'),
-  ('bbbb2222-2222-4222-8222-222222222222', '22222222-2222-4222-8222-222222222222', 'Product B', 2000, 10, 'approved');
+  ('bbbb2222-2222-4222-8222-222222222222', '22222222-2222-4222-8222-222222222222', 'Product B', 2000, 10, 'approved'),
+  ('bbbb3333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', 'Draft B', 500, 1, 'draft');
 
 -- ----------------------------------------------------------------------------
 -- Helpers
@@ -163,10 +171,19 @@ insert into public.orders (
   'الجزائر', 'باب الوادي', 2, 3000, 500, 3500, 'Domicile'
 );
 
-select public._test_assert(
-  (select count(*)::int from public.orders) = 0,
-  'anon cannot read orders back'
-);
+do $$
+declare
+  v_count integer;
+begin
+  begin
+    select count(*)::int into v_count from public.orders;
+    perform public._test_assert(v_count = 0, 'anon cannot read orders back');
+  exception
+    when insufficient_privilege then
+      raise notice 'PASS: anon cannot read orders back (permission denied)';
+  end;
+end;
+$$;
 
 reset role;
 
@@ -188,9 +205,10 @@ select public._test_assert(
 );
 
 select public._test_assert(
-  (select count(*)::int from public.products) = 1
-  and (select name from public.products limit 1) = 'Product A',
-  'merchant A sees only their own product'
+  (select count(*)::int from public.products) = 2
+  and exists (select 1 from public.products where name = 'Product A')
+  and not exists (select 1 from public.products where name = 'Draft B'),
+  'merchant A sees own products and public approved ones, never merchant B drafts'
 );
 
 select public._test_assert(
@@ -257,7 +275,8 @@ insert into public.products (merchant_id, name, price, stock, status)
 values ('11111111-1111-4111-8111-111111111111', 'Draft product', 900, 3, 'draft');
 
 select public._test_assert(
-  (select count(*)::int from public.products) = 2,
+  (select count(*)::int from public.products) = 3
+  and exists (select 1 from public.products where name = 'Draft product'),
   'merchant A can insert their own draft product'
 );
 
@@ -275,9 +294,10 @@ set local role authenticated;
 select public._test_login('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 
 select public._test_assert(
-  (select count(*)::int from public.products) = 1
-  and (select name from public.products limit 1) = 'Product B',
-  'merchant B sees only their own product'
+  (select count(*)::int from public.products) = 3
+  and exists (select 1 from public.products where name = 'Draft B')
+  and not exists (select 1 from public.products where name = 'Draft product'),
+  'merchant B sees own products and public approved ones, never merchant A drafts'
 );
 
 select public._test_assert(
@@ -299,7 +319,7 @@ select public._test_assert(
 );
 
 select public._test_assert(
-  (select count(*)::int from public.products) = 3,
+  (select count(*)::int from public.products) = 4,
   'admin sees every product'
 );
 
@@ -308,10 +328,10 @@ select public._test_assert(
   'admin sees every order'
 );
 
-select public.set_merchant_status('11111111-1111-4111-8111-111111111111', 'active');
+select public.set_merchant_status('22222222-2222-4222-8222-222222222222', 'suspended');
 select public._test_assert(
-  (select status from public.merchants where id = '11111111-1111-4111-8111-111111111111') = 'active',
-  'admin can activate a merchant through the RPC'
+  (select status from public.merchants where id = '22222222-2222-4222-8222-222222222222') = 'suspended',
+  'admin can suspend a merchant through the RPC'
 );
 
 reset role;
@@ -335,6 +355,206 @@ end;
 $$;
 
 reset role;
+
+-- ----------------------------------------------------------------------------
+-- 6. Migration 0003 — public order validation, suspended merchants, re-review
+--    (merchant B is suspended at this point, merchant A is active)
+-- ----------------------------------------------------------------------------
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+
+select public._test_assert(
+  (select count(*)::int from public.products) = 1
+  and (select name from public.products limit 1) = 'Product A',
+  'anon no longer sees products of a suspended merchant'
+);
+
+do $$
+begin
+  begin
+    insert into public.orders (
+      order_ref, product_id, merchant_id, customer_name, customer_phone,
+      wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+    ) values (
+      'TEST-SUSP-1', 'bbbb2222-2222-4222-8222-222222222222',
+      '22222222-2222-4222-8222-222222222222', 'Customer', '0550000010',
+      'الجزائر', 'باب الوادي', 1, 2000, 500, 2500, 'Domicile'
+    );
+    raise exception 'FAIL: anon ordered a product of a suspended merchant';
+  exception
+    when invalid_parameter_value then
+      raise notice 'PASS: anon cannot order from a suspended merchant';
+  end;
+end;
+$$;
+
+do $$
+begin
+  begin
+    insert into public.orders (
+      order_ref, product_id, merchant_id, customer_name, customer_phone,
+      wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+    ) values (
+      'TEST-PRICE-1', 'aaaa1111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111', 'Customer', '0550000011',
+      'الجزائر', 'باب الوادي', 1, 1, 0, 1, 'Domicile'
+    );
+    raise exception 'FAIL: anon ordered with a fake price';
+  exception
+    when invalid_parameter_value then
+      raise notice 'PASS: anon cannot order with a fake price';
+  end;
+end;
+$$;
+
+do $$
+begin
+  begin
+    insert into public.orders (
+      order_ref, product_id, merchant_id, customer_name, customer_phone,
+      wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+    ) values (
+      'TEST-PHONE-1', 'aaaa1111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111', 'Customer', 'not-a-phone',
+      'الجزائر', 'باب الوادي', 1, 1500, 0, 1500, 'Domicile'
+    );
+    raise exception 'FAIL: anon ordered with an invalid phone';
+  exception
+    when invalid_parameter_value then
+      raise notice 'PASS: anon cannot order with an invalid phone';
+  end;
+end;
+$$;
+
+do $$
+begin
+  begin
+    insert into public.orders (
+      order_ref, product_id, merchant_id, customer_name, customer_phone,
+      wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+    ) values (
+      'TEST-FEE-1', 'aaaa1111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111', 'Customer', '0550000012',
+      'الجزائر', 'باب الوادي', 1, 1500, 999999, 1500 + 999999, 'Domicile'
+    );
+    raise exception 'FAIL: anon ordered with an absurd delivery fee';
+  exception
+    when invalid_parameter_value then
+      raise notice 'PASS: anon cannot order with an absurd delivery fee';
+  end;
+end;
+$$;
+
+-- The merchant id sent by the client is ignored: the product decides.
+insert into public.orders (
+  order_ref, product_id, merchant_id, customer_name, customer_phone,
+  wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+) values (
+  'TEST-SPOOF-1', 'aaaa1111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222', 'Spoofer', '0550000013',
+  'الجزائر', 'باب الوادي', 1, 1500, 0, 1500, 'Domicile'
+);
+
+reset role;
+
+select public._test_assert(
+  (select merchant_id from public.orders where order_ref = 'TEST-SPOOF-1')
+    = '11111111-1111-4111-8111-111111111111',
+  'order merchant_id is taken from the product, not from the client'
+);
+
+-- Rate limit: 5 orders per phone per hour.
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+
+do $$
+declare
+  i integer;
+begin
+  for i in 1..5 loop
+    insert into public.orders (
+      order_ref, product_id, merchant_id, customer_name, customer_phone,
+      wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+    ) values (
+      'TEST-RATE-' || i, 'aaaa1111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111', 'Spammer', '0550000099',
+      'الجزائر', 'باب الوادي', 1, 1500, 0, 1500, 'Domicile'
+    );
+  end loop;
+
+  begin
+    insert into public.orders (
+      order_ref, product_id, merchant_id, customer_name, customer_phone,
+      wilaya, commune, quantity, product_total, delivery_fee, total, delivery_type
+    ) values (
+      'TEST-RATE-6', 'aaaa1111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111', 'Spammer', '0550000099',
+      'الجزائر', 'باب الوادي', 1, 1500, 0, 1500, 'Domicile'
+    );
+    raise exception 'FAIL: the sixth order from one phone was accepted';
+  exception
+    when program_limit_exceeded then
+      raise notice 'PASS: sixth order from the same phone is rejected';
+  end;
+end;
+$$;
+
+reset role;
+
+-- Suspended merchant B cannot add products and sees no orders.
+set local role authenticated;
+select public._test_login('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+
+do $$
+begin
+  begin
+    insert into public.products (merchant_id, name, price, stock, status)
+    values ('22222222-2222-4222-8222-222222222222', 'From suspended', 100, 1, 'draft');
+    raise exception 'FAIL: a suspended merchant inserted a product';
+  exception
+    when insufficient_privilege then
+      raise notice 'PASS: a suspended merchant cannot insert products';
+  end;
+end;
+$$;
+
+reset role;
+
+-- Active merchant A: stock edits keep the approval, content edits do not.
+set local role authenticated;
+select public._test_login('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+update public.products set stock = 9
+where id = 'aaaa1111-1111-4111-8111-111111111111';
+
+reset role;
+
+select public._test_assert(
+  (select status from public.products where id = 'aaaa1111-1111-4111-8111-111111111111') = 'approved',
+  'changing only the stock keeps the product approved'
+);
+
+set local role authenticated;
+select public._test_login('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+update public.products set price = 1600
+where id = 'aaaa1111-1111-4111-8111-111111111111';
+
+reset role;
+
+select public._test_assert(
+  (select status from public.products where id = 'aaaa1111-1111-4111-8111-111111111111') = 'pending_review',
+  'changing the price sends an approved product back to review'
+);
+
+-- A statuses written with accents are accepted (encoding regression test).
+select public._test_assert(
+  (select count(*)::int from pg_constraint
+   where conrelid = 'public.orders'::regclass
+     and conname = 'orders_delivery_status_check'
+     and pg_get_constraintdef(oid) like U&'%Livr\00E9e%') = 1,
+  'delivery_status check accepts the correctly encoded value Livrée'
+);
 
 -- ----------------------------------------------------------------------------
 -- Done — roll everything back.
